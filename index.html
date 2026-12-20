@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ahorcado · Hangman</title>
+<meta name="claude:search" content="Juego del ahorcado en castellano e inglés. Palabras aleatorias, abecedario inferior con círculos verdes y equis rojas, y reconocimiento de voz para decir las letras y practicar su pronunciación en cada idioma. Similar a Hangman.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&display=swap">
+<style>
+:root{--bg:#e9eef2;--ink:#1d2b36;--mute:#5d6e7b;--ok:#1f9d55;--bad:#d6322f;--line:#b9c5ce;--key:#f7fafc;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17232d;--ink:#eef3f6;--mute:#9fb0bc;--ok:#3ddc84;--bad:#ff6b66;--line:#3a4d5b;--key:#21323f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17232d;--ink:#eef3f6;--mute:#9fb0bc;--ok:#3ddc84;--bad:#ff6b66;--line:#3a4d5b;--key:#21323f;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;align-items:center}
+main{width:100%;max-width:560px;flex:1;display:flex;flex-direction:column;padding:14px 14px 18px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font:400 2rem/1 "Caveat Brush",cursive,system-ui;margin:0;letter-spacing:.02em}
+.lang{display:flex;border:2px solid var(--line);border-radius:99px;overflow:hidden}
+.lang button{border:0;background:none;color:var(--ink);font:600 .85rem system-ui;padding:7px 13px;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+svg.g{width:150px;height:170px;margin:6px auto 0;display:block}
+svg.g *{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round}
+svg.g .p{stroke:var(--bad)}
+.lives{text-align:center;color:var(--mute);font-size:.9rem}
+#word{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 6px;min-height:3rem}
+.slot{width:2rem;height:2.8rem;border-bottom:4px solid var(--ink);text-align:center;font:400 2.2rem/2.6rem "Caveat Brush",cursive,system-ui;text-transform:uppercase}
+.slot.lost{color:var(--bad)}
+#msg{text-align:center;font-weight:600;min-height:1.5em;margin:4px 0}
+#msg.win{color:var(--ok)}#msg.lose{color:var(--bad)}
+.row{display:flex;justify-content:center;gap:10px;margin:8px 0 12px;flex-wrap:wrap}
+.act{border:2px solid var(--ink);background:none;color:var(--ink);border-radius:99px;padding:10px 18px;font:600 1rem system-ui;cursor:pointer}
+.act.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.act:focus-visible,.k:focus-visible,.lang button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+#heard{text-align:center;color:var(--mute);font-size:.92rem;min-height:2.6em}
+#kb{margin-top:auto;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;padding-top:10px}
+@media(min-width:480px){#kb{grid-template-columns:repeat(9,1fr)}}
+.k{position:relative;aspect-ratio:1;border:2px solid var(--line);background:var(--key);color:var(--ink);border-radius:50%;font:700 1.15rem system-ui;text-transform:uppercase;cursor:pointer;padding:0}
+.k.ok{border:4px solid var(--ok);color:var(--ok)}
+.k.no{color:var(--mute);border-color:transparent;background:none}
+.k.no::before,.k.no::after{content:"";position:absolute;left:50%;top:50%;width:80%;height:4px;background:var(--bad);border-radius:2px;transform:translate(-50%,-50%) rotate(45deg)}
+.k.no::after{transform:translate(-50%,-50%) rotate(-45deg)}
+.k:disabled{cursor:default}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1 id="title">Ahorcado</h1>
+<div class="lang" role="group" aria-label="Idioma / Language">
+<button id="l-es" aria-pressed="true">Castellano</button>
+<button id="l-en" aria-pressed="false">English</button>
+</div>
+</header>
+<svg class="g" viewBox="0 0 160 180" aria-hidden="true">
+<path d="M10 172H90M30 172V12H105V30"/>
+<circle class="p" cx="105" cy="45" r="15"/>
+<path class="p" d="M105 60V105"/>
+<path class="p" d="M105 70L87 92"/>
+<path class="p" d="M105 70L123 92"/>
+<path class="p" d="M105 105L90 138"/>
+<path class="p" d="M105 105L120 138"/>
+</svg>
+<div class="lives" id="lives"></div>
+<div id="word" aria-live="polite"></div>
+<div id="msg" role="status"></div>
+<div class="row">
+<button class="act" id="mic"></button>
+<button class="act" id="next"></button>
+</div>
+<div id="heard" aria-live="polite"></div>
+<div id="kb"></div>
+</main>
+<script>
+const MAX=6;
+const T={
+es:{title:"Ahorcado",lives:n=>"Fallos: "+n+" de "+MAX,mic:"🎤 Hablar",micOn:"⏹ Parar",next:"Otra palabra",win:"¡Ganaste! 🎉",lose:"Perdiste. La palabra era:",
+hint:"Pulsa «Hablar» y di una letra, por ejemplo «eñe».",heard:(s,l)=>"Te he oído «"+s+"» → letra "+l.toUpperCase(),no:s=>"Te he oído «"+s+"», que no suena a una letra. Prueba otra vez.",dup:l=>"Ya probaste la "+l.toUpperCase()+".",
+denied:"No hay permiso de micrófono. Actívalo en el navegador o abre la página en su propia pestaña.",nosr:"Tu navegador no reconoce voz. Prueba con Chrome o Safari.",rl:"es-ES",
+abc:"abcdefghijklmnñopqrstuvwxyz",
+words:"montaña elefante guitarra ventana chocolate mariposa estrella bicicleta escuela naranja cuchara jirafa pingüino castillo cangrejo otoño sombrero tormenta paraguas caballo ordenador biblioteca sueño cocodrilo universo árbol corazón camiseta bosque dragón campana tortuga queso avión playa zapato mochila pájaro cumpleaños espejo arcoíris calabaza susurro selva niño reloj ñandú"},
+en:{title:"Hangman",lives:n=>"Misses: "+n+" of "+MAX,mic:"🎤 Speak",micOn:"⏹ Stop",next:"New word",win:"You won! 🎉",lose:"You lost. The word was:",
+hint:"Tap “Speak” and say a letter, for example “double you”.",heard:(s,l)=>"I heard “"+s+"” → letter "+l.toUpperCase(),no:s=>"I heard “"+s+"”, which doesn’t sound like a letter. Try again.",dup:l=>"You already tried "+l.toUpperCase()+".",
+denied:"Microphone permission is off. Enable it in your browser or open the page in its own tab.",nosr:"Your browser can’t recognise speech. Try Chrome or Safari.",rl:"en-US",
+abc:"abcdefghijklmnopqrstuvwxyz",
+words:"elephant guitar window chocolate butterfly star bicycle school orange spoon giraffe penguin castle crab autumn hat thunder umbrella horse computer library dream crocodile universe tree heart shirt forest dragon bell turtle cheese plane beach shoe backpack bird mirror rainbow pumpkin whisper jungle clock pirate volcano"}
+};
+const N={
+es:{a:"a",b:"be b ve baja",c:"ce c se",d:"de d",e:"e",f:"efe f",g:"ge g",h:"hache ache h",i:"i",j:"jota j",k:"ka k",l:"ele l",m:"eme m",n:"ene n",ñ:"eñe ñ",o:"o",p:"pe p",q:"cu q",r:"erre ere r",s:"ese s",t:"te t",u:"u",v:"uve v",w:"doble uve|uve doble|doble ve|w",x:"equis x",y:"i griega|ye|y",z:"zeta zeda seta z"},
+en:{a:"a ay eh hey",b:"b be bee",c:"c see sea",d:"d dee",e:"e ee",f:"f eff ef",g:"g gee",h:"h aitch age",i:"i eye",j:"j jay",k:"k kay okay",l:"l el elle",m:"m em",n:"n en",o:"o oh owe",p:"p pee",q:"q cue queue",r:"r are ar",s:"s ess es",t:"t tee tea",u:"u you ew",v:"v vee",w:"w|double you|double u|doubleu",x:"x ex",y:"y why wye",z:"z zee zed"}
+};
+const base=c=>c==="ñ"?c:c.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const norm=s=>s.toLowerCase().replace(/[.,!?¿¡"“”]/g,"").split("").map(base).join("").trim();
+const lookup={};
+for(const lg in N){lookup[lg]={};for(const k in N[lg]){const v=N[lg][k];(v.includes("|")?v.split("|"):v.split(" ")).forEach(n=>lookup[lg][n]=k)}}
+function parse(txt){const s=norm(txt),m=lookup[lang];if(m[s])return m[s];const parts=s.split(/\s+/);return m[parts[parts.length-1]]||null}
+
+let lang="es",word="",guessed=new Set(),wrong=0,last="",listening=false,rec=null;
+const $=id=>document.getElementById(id);
+const over=()=>wrong>=MAX||won();
+const won=()=>[...word].every(c=>guessed.has(base(c)));
+
+function newGame(){
+  const list=T[lang].words.split(" ").filter(w=>w!==last);
+  word=list[Math.floor(Math.random()*list.length)];last=word;
+  guessed=new Set();wrong=0;$("heard").textContent=T[lang].hint;render();
+}
+function render(){
+  const t=T[lang];
+  document.documentElement.lang=lang;$("title").textContent=t.title;
+  $("mic").textContent=listening?t.micOn:t.mic;$("mic").classList.toggle("on",listening);
+  $("next").textContent=t.next;$("lives").textContent=t.lives(wrong);
+  document.querySelectorAll("svg.g .p").forEach((p,i)=>p.style.display=i<wrong?"":"none");
+  const lost=wrong>=MAX;
+  $("word").innerHTML=[...word].map(c=>{const sh=guessed.has(base(c));return `<span class="slot${lost&&!sh?" lost":""}">${sh||lost?c:""}</span>`}).join("");
+  const m=$("msg");m.className=won()?"win":lost?"lose":"";m.textContent=won()?t.win:lost?t.lose+" "+word.toUpperCase():"";
+  $("kb").innerHTML=[...t.abc].map(l=>{
+    const used=guessed.has(l),hit=word.split("").some(c=>base(c)===l);
+    const cls=used?(hit?"ok":"no"):"";
+    return `<button class="k ${cls}" data-l="${l}" ${used||over()?"disabled":""} aria-label="${l}">${l}</button>`}).join("");
+}
+function guess(l){
+  if(over())return false;
+  if(guessed.has(l)){$("heard").textContent=T[lang].dup(l);return false}
+  guessed.add(l);
+  if(!word.split("").some(c=>base(c)===l))wrong++;
+  render();return true;
+}
+$("kb").addEventListener("click",e=>{const b=e.target.closest(".k");if(b)guess(b.dataset.l)});
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1)return;
+  const l=e.key.toLowerCase();if(T[lang].abc.includes(l))guess(l);
+});
+$("next").onclick=newGame;
+
+function setLang(l){
+  lang=l;$("l-es").setAttribute("aria-pressed",l==="es");$("l-en").setAttribute("aria-pressed",l==="en");
+  if(rec){rec.onend=null;try{rec.stop()}catch(e){}rec=null;if(listening)startRec()}
+  newGame();
+}
+$("l-es").onclick=()=>setLang("es");$("l-en").onclick=()=>setLang("en");
+
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function startRec(){
+  rec=new SR();rec.lang=T[lang].rl;rec.maxAlternatives=5;rec.interimResults=false;rec.continuous=false;
+  rec.onresult=e=>{
+    const alts=[...e.results[e.results.length-1]].map(a=>a.transcript);
+    for(const a of alts){const l=parse(a);if(l){$("heard").textContent=T[lang].heard(a.trim(),l);guess(l);return}}
+    $("heard").textContent=T[lang].no(alts[0].trim());
+  };
+  rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){listening=false;$("heard").textContent=T[lang].denied;render()}};
+  rec.onend=()=>{if(listening){try{rec.start()}catch(e){}}};
+  try{rec.start()}catch(e){}
+}
+$("mic").onclick=()=>{
+  if(!SR){$("heard").textContent=T[lang].nosr;return}
+  listening=!listening;
+  if(listening)startRec();else if(rec){rec.onend=null;try{rec.stop()}catch(e){}rec=null}
+  render();
+};
+newGame();
+</script>
+</body>
+</html>
