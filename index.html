@@ -64,6 +64,9 @@ svg.g .p{stroke:var(--bad)}
 <path class="p" d="M105 70L123 92"/>
 <path class="p" d="M105 105L90 138"/>
 <path class="p" d="M105 105L120 138"/>
+<path class="p" style="stroke-width:5" d="M99.5 40.5h.1"/>
+<path class="p" style="stroke-width:5" d="M110.5 40.5h.1"/>
+<path class="p" style="stroke-width:3" d="M99 50Q105 57 111 50"/>
 </svg>
 <div class="lives" id="lives"></div>
 <div id="word" aria-live="polite"></div>
@@ -78,22 +81,22 @@ svg.g .p{stroke:var(--bad)}
 <div id="kb"></div>
 </main>
 <script>
-const MAX=6;
+let MAX=6;
 const T={
 es:{title:"Ahorcado",lives:n=>"Fallos: "+n+" de "+MAX,mic:"🎤 Hablar",micOn:"⏹ Parar",next:"Otra palabra",hint:"💡 Pista",cat:"Categoría",
-win:"¡Ganaste! 🎉",lose:"Perdiste. La palabra era:",diff:["Fácil","Media","Difícil"],score:(w,l,s)=>`Ganadas ${w} · Perdidas ${l} · Racha ${s}`,
+win:"¡Ganaste! 🎉",lose:"Perdiste. La palabra era:",diff:["Muy fácil","Fácil","Media","Difícil"],score:(w,l,s)=>`Ganadas ${w} · Perdidas ${l} · Racha ${s}`,
 start:"Pulsa «Hablar» y di una letra, por ejemplo «eñe».",heard:(s,l)=>"Te he oído «"+s+"» → letra "+l.toUpperCase(),no:s=>"Te he oído «"+s+"», que no suena a una letra. Prueba otra vez.",dup:l=>"Ya probaste la "+l.toUpperCase()+".",
 denied:"No hay permiso de micrófono. Actívalo en el navegador.",nosr:"Tu navegador no reconoce voz. Prueba con Chrome o Safari.",rl:"es-ES",abc:"abcdefghijklmnñopqrstuvwxyz"},
 en:{title:"Hangman",lives:n=>"Misses: "+n+" of "+MAX,mic:"🎤 Speak",micOn:"⏹ Stop",next:"New word",hint:"💡 Hint",cat:"Category",
-win:"You won! 🎉",lose:"You lost. The word was:",diff:["Easy","Medium","Hard"],score:(w,l,s)=>`Won ${w} · Lost ${l} · Streak ${s}`,
+win:"You won! 🎉",lose:"You lost. The word was:",diff:["Very easy","Easy","Medium","Hard"],score:(w,l,s)=>`Won ${w} · Lost ${l} · Streak ${s}`,
 start:"Tap “Speak” and say a letter, for example “double you”.",heard:(s,l)=>"I heard “"+s+"” → letter "+l.toUpperCase(),no:s=>"I heard “"+s+"”, which doesn’t sound like a letter. Try again.",dup:l=>"You already tried "+l.toUpperCase()+".",
 denied:"Microphone permission is off. Enable it in your browser.",nosr:"Your browser can’t recognise speech. Try Chrome or Safari.",rl:"en-US",abc:"abcdefghijklmnopqrstuvwxyz"},
 it:{title:"Impiccato",lives:n=>"Errori: "+n+" di "+MAX,mic:"🎤 Parla",micOn:"⏹ Ferma",next:"Nuova parola",hint:"💡 Indizio",cat:"Categoria",
-win:"Hai vinto! 🎉",lose:"Hai perso. La parola era:",diff:["Facile","Media","Difficile"],score:(w,l,s)=>`Vinte ${w} · Perse ${l} · Serie ${s}`,
+win:"Hai vinto! 🎉",lose:"Hai perso. La parola era:",diff:["Molto facile","Facile","Media","Difficile"],score:(w,l,s)=>`Vinte ${w} · Perse ${l} · Serie ${s}`,
 start:"Premi «Parla» e di’ una lettera, per esempio «acca».",heard:(s,l)=>"Ho sentito «"+s+"» → lettera "+l.toUpperCase(),no:s=>"Ho sentito «"+s+"», che non sembra una lettera. Riprova.",dup:l=>"Hai già provato la "+l.toUpperCase()+".",
 denied:"Manca il permesso del microfono. Attivalo nel browser.",nosr:"Il browser non riconosce la voce. Prova Chrome o Safari.",rl:"it-IT",abc:"abcdefghilmnopqrstuvz"},
 de:{title:"Galgenmännchen",lives:n=>"Fehler: "+n+" von "+MAX,mic:"🎤 Sprechen",micOn:"⏹ Stopp",next:"Neues Wort",hint:"💡 Tipp",cat:"Kategorie",
-win:"Gewonnen! 🎉",lose:"Verloren. Das Wort war:",diff:["Leicht","Mittel","Schwer"],score:(w,l,s)=>`Gewonnen ${w} · Verloren ${l} · Serie ${s}`,
+win:"Gewonnen! 🎉",lose:"Verloren. Das Wort war:",diff:["Sehr leicht","Leicht","Mittel","Schwer"],score:(w,l,s)=>`Gewonnen ${w} · Verloren ${l} · Serie ${s}`,
 start:"Tippe auf «Sprechen» und sag einen Buchstaben, zum Beispiel «jot».",heard:(s,l)=>"Ich habe «"+s+"» gehört → Buchstabe "+l.toUpperCase(),no:s=>"Ich habe «"+s+"» gehört, das klingt nicht nach einem Buchstaben. Nochmal.",dup:l=>"Du hast "+l.toUpperCase()+" schon probiert.",
 denied:"Kein Mikrofonzugriff. Erlaube ihn im Browser.",nosr:"Dein Browser erkennt keine Sprache. Probiere Chrome oder Safari.",rl:"de-DE",abc:"abcdefghijklmnopqrstuvwxyz"}
 };
@@ -131,7 +134,7 @@ const lookup={};
 for(const lg in N){lookup[lg]={};for(const k in N[lg]){const v=N[lg][k];(v.includes("|")?v.split("|"):v.split(" ")).forEach(n=>lookup[lg][n]=k)}}
 function parse(txt){const s=norm(txt),m=lookup[lang];if(m[s])return m[s];const p=s.split(/\s+/);return m[p[p.length-1]]||null}
 
-let lang="es",level=0,word="",cat="",guessed=new Set(),wrong=0,last="",listening=false,rec=null,hinted=false,done=false;
+let lang="es",level=1,word="",cat="",guessed=new Set(),wrong=0,last="",listening=false,rec=null,hinted=false,done=false;
 let S={w:0,l:0,s:0};
 try{const v=JSON.parse(localStorage.getItem("ahorcado-score"));if(v&&typeof v.w==="number")S=v}catch(e){}
 const $=id=>document.getElementById(id);
@@ -141,12 +144,12 @@ const rank=w=>w.length<=6?0:w.length<=8?1:2;
 
 function pool(){
   const all=[];W[lang].forEach(line=>{const[c,ws]=line.split("|");ws.split(" ").forEach(w=>all.push({w,c}))});
-  const f=all.filter(o=>rank(o.w)===level&&o.w!==last);
+  const f=all.filter(o=>rank(o.w)===Math.max(0,level-1)&&o.w!==last);
   return f.length>=8?f:all.filter(o=>o.w!==last);
 }
 function newGame(){
   const p=pool(),o=p[Math.floor(Math.random()*p.length)];
-  word=o.w;cat=o.c;last=word;guessed=new Set();wrong=0;hinted=false;done=false;
+  MAX=level===0?9:6;word=o.w;cat=o.c;last=word;guessed=new Set();wrong=0;hinted=false;done=false;
   if(window.speechSynthesis)speechSynthesis.cancel();
   $("heard").textContent=T[lang].start;render();
 }
