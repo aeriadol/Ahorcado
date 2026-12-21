@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ahorcado · Hangman</title>
-<meta name="claude:search" content="Juego del ahorcado en castellano e inglés. Palabras aleatorias, abecedario inferior con círculos verdes y equis rojas, y reconocimiento de voz para decir las letras y practicar su pronunciación en cada idioma. Similar a Hangman.">
+<meta name="claude:search" content="Juego del ahorcado en castellano, inglés, italiano y alemán. 200 palabras por idioma, dificultad, pista, marcador y reconocimiento de voz para decir las letras. Similar a Hangman.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&display=swap">
 <style>
@@ -17,22 +17,24 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1
 main{width:100%;max-width:560px;flex:1;display:flex;flex-direction:column;padding:14px 14px 18px}
 header{display:flex;justify-content:space-between;align-items:center;gap:10px}
 h1{font:400 2rem/1 "Caveat Brush",cursive,system-ui;margin:0;letter-spacing:.02em}
-.lang{display:flex;border:2px solid var(--line);border-radius:99px;overflow:hidden}
-.lang button{border:0;background:none;color:var(--ink);font:600 .85rem system-ui;padding:7px 13px;cursor:pointer}
-.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-svg.g{width:150px;height:170px;margin:6px auto 0;display:block}
+.sel{display:flex;gap:6px}
+select{background:var(--key);color:var(--ink);border:2px solid var(--line);border-radius:99px;padding:6px 10px;font:600 .85rem system-ui}
+select:focus-visible,.act:focus-visible,.k:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+#score{text-align:center;color:var(--mute);font-size:.88rem;margin-top:6px}
+svg.g{width:140px;height:158px;margin:4px auto 0;display:block}
 svg.g *{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round}
 svg.g .p{stroke:var(--bad)}
 .lives{text-align:center;color:var(--mute);font-size:.9rem}
-#word{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 6px;min-height:3rem}
-.slot{width:2rem;height:2.8rem;border-bottom:4px solid var(--ink);text-align:center;font:400 2.2rem/2.6rem "Caveat Brush",cursive,system-ui;text-transform:uppercase}
+#word{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:12px 0 6px;min-height:3rem}
+.slot{width:1.9rem;height:2.8rem;border-bottom:4px solid var(--ink);text-align:center;font:400 2.2rem/2.6rem "Caveat Brush",cursive,system-ui;text-transform:uppercase}
 .slot.lost{color:var(--bad)}
 #msg{text-align:center;font-weight:600;min-height:1.5em;margin:4px 0}
 #msg.win{color:var(--ok)}#msg.lose{color:var(--bad)}
-.row{display:flex;justify-content:center;gap:10px;margin:8px 0 12px;flex-wrap:wrap}
-.act{border:2px solid var(--ink);background:none;color:var(--ink);border-radius:99px;padding:10px 18px;font:600 1rem system-ui;cursor:pointer}
+.row{display:flex;justify-content:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+.act{border:2px solid var(--ink);background:none;color:var(--ink);border-radius:99px;padding:9px 15px;font:600 .95rem system-ui;cursor:pointer}
+.act:disabled{opacity:.4;cursor:default}
 .act.on{background:var(--bad);border-color:var(--bad);color:#fff}
-.act:focus-visible,.k:focus-visible,.lang button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+#hintTxt{text-align:center;font-weight:600;min-height:1.4em}
 #heard{text-align:center;color:var(--mute);font-size:.92rem;min-height:2.6em}
 #kb{margin-top:auto;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;padding-top:10px}
 @media(min-width:480px){#kb{grid-template-columns:repeat(9,1fr)}}
@@ -48,11 +50,12 @@ svg.g .p{stroke:var(--bad)}
 <main>
 <header>
 <h1 id="title">Ahorcado</h1>
-<div class="lang" role="group" aria-label="Idioma / Language">
-<button id="l-es" aria-pressed="true">Castellano</button>
-<button id="l-en" aria-pressed="false">English</button>
+<div class="sel">
+<select id="lang" aria-label="Idioma / Language"><option value="es">Castellano</option><option value="en">English</option><option value="it">Italiano</option><option value="de">Deutsch</option></select>
+<select id="diff" aria-label="Dificultad"></select>
 </div>
 </header>
+<div id="score"></div>
 <svg class="g" viewBox="0 0 160 180" aria-hidden="true">
 <path d="M10 172H90M30 172V12H105V30"/>
 <circle class="p" cx="105" cy="45" r="15"/>
@@ -67,86 +70,135 @@ svg.g .p{stroke:var(--bad)}
 <div id="msg" role="status"></div>
 <div class="row">
 <button class="act" id="mic"></button>
+<button class="act" id="hint"></button>
 <button class="act" id="next"></button>
 </div>
+<div id="hintTxt"></div>
 <div id="heard" aria-live="polite"></div>
 <div id="kb"></div>
 </main>
 <script>
 const MAX=6;
 const T={
-es:{title:"Ahorcado",lives:n=>"Fallos: "+n+" de "+MAX,mic:"🎤 Hablar",micOn:"⏹ Parar",next:"Otra palabra",win:"¡Ganaste! 🎉",lose:"Perdiste. La palabra era:",
-hint:"Pulsa «Hablar» y di una letra, por ejemplo «eñe».",heard:(s,l)=>"Te he oído «"+s+"» → letra "+l.toUpperCase(),no:s=>"Te he oído «"+s+"», que no suena a una letra. Prueba otra vez.",dup:l=>"Ya probaste la "+l.toUpperCase()+".",
-denied:"No hay permiso de micrófono. Actívalo en el navegador o abre la página en su propia pestaña.",nosr:"Tu navegador no reconoce voz. Prueba con Chrome o Safari.",rl:"es-ES",
-abc:"abcdefghijklmnñopqrstuvwxyz",
-words:"montaña elefante guitarra ventana chocolate mariposa estrella bicicleta escuela naranja cuchara jirafa pingüino castillo cangrejo otoño sombrero tormenta paraguas caballo ordenador biblioteca sueño cocodrilo universo árbol corazón camiseta bosque dragón campana tortuga queso avión playa zapato mochila pájaro cumpleaños espejo arcoíris calabaza susurro selva niño reloj ñandú"},
-en:{title:"Hangman",lives:n=>"Misses: "+n+" of "+MAX,mic:"🎤 Speak",micOn:"⏹ Stop",next:"New word",win:"You won! 🎉",lose:"You lost. The word was:",
-hint:"Tap “Speak” and say a letter, for example “double you”.",heard:(s,l)=>"I heard “"+s+"” → letter "+l.toUpperCase(),no:s=>"I heard “"+s+"”, which doesn’t sound like a letter. Try again.",dup:l=>"You already tried "+l.toUpperCase()+".",
-denied:"Microphone permission is off. Enable it in your browser or open the page in its own tab.",nosr:"Your browser can’t recognise speech. Try Chrome or Safari.",rl:"en-US",
-abc:"abcdefghijklmnopqrstuvwxyz",
-words:"elephant guitar window chocolate butterfly star bicycle school orange spoon giraffe penguin castle crab autumn hat thunder umbrella horse computer library dream crocodile universe tree heart shirt forest dragon bell turtle cheese plane beach shoe backpack bird mirror rainbow pumpkin whisper jungle clock pirate volcano"}
+es:{title:"Ahorcado",lives:n=>"Fallos: "+n+" de "+MAX,mic:"🎤 Hablar",micOn:"⏹ Parar",next:"Otra palabra",hint:"💡 Pista",cat:"Categoría",
+win:"¡Ganaste! 🎉",lose:"Perdiste. La palabra era:",diff:["Fácil","Media","Difícil"],score:(w,l,s)=>`Ganadas ${w} · Perdidas ${l} · Racha ${s}`,
+start:"Pulsa «Hablar» y di una letra, por ejemplo «eñe».",heard:(s,l)=>"Te he oído «"+s+"» → letra "+l.toUpperCase(),no:s=>"Te he oído «"+s+"», que no suena a una letra. Prueba otra vez.",dup:l=>"Ya probaste la "+l.toUpperCase()+".",
+denied:"No hay permiso de micrófono. Actívalo en el navegador.",nosr:"Tu navegador no reconoce voz. Prueba con Chrome o Safari.",rl:"es-ES",abc:"abcdefghijklmnñopqrstuvwxyz"},
+en:{title:"Hangman",lives:n=>"Misses: "+n+" of "+MAX,mic:"🎤 Speak",micOn:"⏹ Stop",next:"New word",hint:"💡 Hint",cat:"Category",
+win:"You won! 🎉",lose:"You lost. The word was:",diff:["Easy","Medium","Hard"],score:(w,l,s)=>`Won ${w} · Lost ${l} · Streak ${s}`,
+start:"Tap “Speak” and say a letter, for example “double you”.",heard:(s,l)=>"I heard “"+s+"” → letter "+l.toUpperCase(),no:s=>"I heard “"+s+"”, which doesn’t sound like a letter. Try again.",dup:l=>"You already tried "+l.toUpperCase()+".",
+denied:"Microphone permission is off. Enable it in your browser.",nosr:"Your browser can’t recognise speech. Try Chrome or Safari.",rl:"en-US",abc:"abcdefghijklmnopqrstuvwxyz"},
+it:{title:"Impiccato",lives:n=>"Errori: "+n+" di "+MAX,mic:"🎤 Parla",micOn:"⏹ Ferma",next:"Nuova parola",hint:"💡 Indizio",cat:"Categoria",
+win:"Hai vinto! 🎉",lose:"Hai perso. La parola era:",diff:["Facile","Media","Difficile"],score:(w,l,s)=>`Vinte ${w} · Perse ${l} · Serie ${s}`,
+start:"Premi «Parla» e di’ una lettera, per esempio «acca».",heard:(s,l)=>"Ho sentito «"+s+"» → lettera "+l.toUpperCase(),no:s=>"Ho sentito «"+s+"», che non sembra una lettera. Riprova.",dup:l=>"Hai già provato la "+l.toUpperCase()+".",
+denied:"Manca il permesso del microfono. Attivalo nel browser.",nosr:"Il browser non riconosce la voce. Prova Chrome o Safari.",rl:"it-IT",abc:"abcdefghilmnopqrstuvz"},
+de:{title:"Galgenmännchen",lives:n=>"Fehler: "+n+" von "+MAX,mic:"🎤 Sprechen",micOn:"⏹ Stopp",next:"Neues Wort",hint:"💡 Tipp",cat:"Kategorie",
+win:"Gewonnen! 🎉",lose:"Verloren. Das Wort war:",diff:["Leicht","Mittel","Schwer"],score:(w,l,s)=>`Gewonnen ${w} · Verloren ${l} · Serie ${s}`,
+start:"Tippe auf «Sprechen» und sag einen Buchstaben, zum Beispiel «jot».",heard:(s,l)=>"Ich habe «"+s+"» gehört → Buchstabe "+l.toUpperCase(),no:s=>"Ich habe «"+s+"» gehört, das klingt nicht nach einem Buchstaben. Nochmal.",dup:l=>"Du hast "+l.toUpperCase()+" schon probiert.",
+denied:"Kein Mikrofonzugriff. Erlaube ihn im Browser.",nosr:"Dein Browser erkennt keine Sprache. Probiere Chrome oder Safari.",rl:"de-DE",abc:"abcdefghijklmnopqrstuvwxyz"}
+};
+const W={
+es:["Animales|perro gato caballo elefante jirafa tortuga cocodrilo pingüino mariposa cangrejo ardilla delfín ballena tiburón conejo gallina araña cerdo vaca oveja cabra burro zorro lobo oso león tigre mono canguro camello águila búho murciélago serpiente lagarto rana hormiga abeja mosquito pulpo",
+"Comida|chocolate naranja queso helado manzana plátano fresa sandía limón pera uva melocotón tomate patata zanahoria cebolla lechuga pimiento pollo jamón pescado arroz pasta pizza tortilla ensalada sopa galleta tarta caramelo mermelada mantequilla yogur aceite azúcar harina huevo bocadillo piña champiñón",
+"Naturaleza|montaña bosque playa río volcán estrella luna sol nube lluvia tormenta nieve viento arcoíris selva desierto isla lago cascada árbol flor rosa hierba hoja piedra arena otoño invierno primavera verano trueno relámpago niebla océano cueva valle colina pradera tierra fuego",
+"Objetos|guitarra ventana bicicleta cuchara paraguas sombrero ordenador camiseta zapato mochila espejo reloj teléfono libro lápiz cuaderno tijeras mesa silla cama puerta llave botella vaso plato tenedor cuchillo sofá lámpara alfombra almohada cortina maleta cartera gafas pañuelo bufanda guante martillo escoba",
+"Lugares y personas|castillo escuela biblioteca panadería cocinero pintor granjero astronauta reina rey niño hospital museo teatro cine iglesia puente torre ciudad pueblo calle plaza mercado tienda parque jardín granja estación aeropuerto hotel banco fábrica pirata princesa caballero maestro doctor bombero cantante España"],
+en:["Animals|dog cat horse elephant giraffe turtle crocodile penguin butterfly crab squirrel dolphin whale shark rabbit chicken duck pig cow sheep goat donkey fox wolf bear lion tiger monkey kangaroo camel eagle owl bat snake lizard frog ant bee mosquito octopus",
+"Food|chocolate orange cheese apple banana strawberry watermelon lemon pear grape peach tomato potato carrot onion lettuce pepper ham fish rice pasta pizza omelette salad soup cookie cake candy jam butter yogurt oil sugar flour egg sandwich pineapple mushroom bread pancake",
+"Nature|mountain forest beach river volcano star moon sun cloud rain storm snow wind rainbow jungle desert island lake waterfall tree flower rose grass leaf stone sand autumn winter spring summer thunder lightning fog ocean cave valley hill meadow earth fire sky",
+"Objects|guitar window bicycle spoon umbrella hat computer shirt shoe backpack mirror clock telephone book pencil notebook scissors table chair bed door key bottle glass plate fork knife sofa lamp carpet pillow curtain suitcase wallet glasses scarf glove hammer broom blanket",
+"Places and people|castle school library bakery cook painter farmer astronaut queen king child hospital museum theater cinema church bridge tower city village street square market shop park garden farm station airport hotel bank factory pirate princess knight teacher doctor firefighter singer kitchen"],
+it:["Animali|cane gatto cavallo elefante giraffa tartaruga coccodrillo pinguino farfalla granchio scoiattolo delfino balena squalo coniglio gallina anatra maiale mucca pecora capra asino volpe lupo orso leone tigre scimmia canguro cammello aquila gufo pipistrello serpente lucertola rana formica ape zanzara polpo",
+"Cibo|cioccolato arancia formaggio gelato mela banana fragola anguria limone pera uva pesca pomodoro patata carota cipolla lattuga peperone pollo prosciutto pesce riso pasta pizza frittata insalata zuppa biscotto torta caramella marmellata burro pane olio zucchero farina uovo panino ananas fungo",
+"Natura|montagna foresta spiaggia fiume vulcano stella luna sole nuvola pioggia tempesta neve vento arcobaleno giungla deserto isola lago cascata albero fiore rosa erba foglia sasso sabbia autunno inverno primavera estate tuono fulmine nebbia oceano grotta valle collina prato terra fuoco cielo",
+"Oggetti|chitarra finestra bicicletta cucchiaio ombrello cappello computer camicia scarpa zaino specchio orologio telefono libro matita quaderno forbici tavolo sedia letto porta chiave bottiglia bicchiere piatto forchetta coltello divano lampada tappeto cuscino tenda valigia portafoglio occhiali sciarpa guanto martello scopa coperta",
+"Luoghi e persone|castello scuola biblioteca panificio cuoco pittore contadino astronauta regina ladro bambino ospedale museo teatro cinema chiesa ponte torre città paese strada piazza mercato negozio parco giardino fattoria stazione aeroporto albergo banca fabbrica pirata principessa cavaliere maestro dottore pompiere cantante cucina"],
+de:["Tiere|hund katze pferd elefant giraffe schildkröte krokodil pinguin schmetterling krebs eichhörnchen delfin wal hai kaninchen huhn ente schwein kuh schaf ziege esel fuchs wolf bär löwe tiger affe känguru kamel adler eule fledermaus schlange eidechse frosch ameise biene mücke krake",
+"Essen|schokolade orange käse eis apfel banane erdbeere wassermelone zitrone birne traube pfirsich tomate kartoffel karotte zwiebel salat paprika schinken fisch reis nudeln pizza omelett suppe keks kuchen bonbon marmelade butter joghurt honig zucker mehl hähnchen brötchen ananas pilz brot gurke",
+"Natur|berg wald strand fluss vulkan stern mond sonne wolke regen sturm schnee wind regenbogen dschungel wüste insel see wasserfall baum blume rose gras blatt stein sand herbst winter frühling sommer donner blitz nebel ozean höhle tal hügel wiese erde feuer himmel",
+"Dinge|gitarre fenster fahrrad löffel regenschirm hut computer hemd schuh rucksack spiegel uhr telefon buch bleistift heft schere tisch stuhl bett tür schlüssel flasche glas teller gabel messer sofa lampe teppich kissen vorhang koffer brieftasche brille schal handschuh hammer besen decke",
+"Orte und Leute|schloss schule bibliothek bäckerei koch maler bauer astronaut königin könig kind krankenhaus museum theater kino kirche brücke turm stadt dorf gasse platz markt laden park garten bauernhof bahnhof flughafen hotel bank fabrik pirat prinzessin ritter lehrer arzt feuerwehrmann sänger küche"]
 };
 const N={
 es:{a:"a",b:"be b ve baja",c:"ce c se",d:"de d",e:"e",f:"efe f",g:"ge g",h:"hache ache h",i:"i",j:"jota j",k:"ka k",l:"ele l",m:"eme m",n:"ene n",ñ:"eñe ñ",o:"o",p:"pe p",q:"cu q",r:"erre ere r",s:"ese s",t:"te t",u:"u",v:"uve v",w:"doble uve|uve doble|doble ve|w",x:"equis x",y:"i griega|ye|y",z:"zeta zeda seta z"},
-en:{a:"a ay eh hey",b:"b be bee",c:"c see sea",d:"d dee",e:"e ee",f:"f eff ef",g:"g gee",h:"h aitch age",i:"i eye",j:"j jay",k:"k kay okay",l:"l el elle",m:"m em",n:"n en",o:"o oh owe",p:"p pee",q:"q cue queue",r:"r are ar",s:"s ess es",t:"t tee tea",u:"u you ew",v:"v vee",w:"w|double you|double u|doubleu",x:"x ex",y:"y why wye",z:"z zee zed"}
+en:{a:"a ay eh hey",b:"b be bee",c:"c see sea",d:"d dee",e:"e ee",f:"f eff ef",g:"g gee",h:"h aitch age",i:"i eye",j:"j jay",k:"k kay okay",l:"l el elle",m:"m em",n:"n en",o:"o oh owe",p:"p pee",q:"q cue queue",r:"r are ar",s:"s ess es",t:"t tee tea",u:"u you ew",v:"v vee",w:"w|double you|double u|doubleu",x:"x ex",y:"y why wye",z:"z zee zed"},
+it:{a:"a",b:"bi b",c:"ci c",d:"di d",e:"e",f:"effe f",g:"gi g",h:"acca h",i:"i",l:"elle l",m:"emme m",n:"enne n",o:"o",p:"pi p",q:"cu q",r:"erre r",s:"esse s",t:"ti t",u:"u",v:"vu vi v",z:"zeta z"},
+de:{a:"a ah",b:"be b",c:"ce tse c",d:"de d",e:"e eh",f:"ef f",g:"ge g",h:"ha h",i:"i",j:"jot j",k:"ka k",l:"el l",m:"em m",n:"en n",o:"o oh",p:"pe p",q:"ku q",r:"er r",s:"es s",t:"te t",u:"u",v:"fau v",w:"we w",x:"ix x",y:"ypsilon y",z:"zet z"}
 };
 const base=c=>c==="ñ"?c:c.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-const norm=s=>s.toLowerCase().replace(/[.,!?¿¡"“”]/g,"").split("").map(base).join("").trim();
+const norm=s=>s.toLowerCase().replace(/[.,!?¿¡"“”«»]/g,"").split("").map(base).join("").trim();
 const lookup={};
 for(const lg in N){lookup[lg]={};for(const k in N[lg]){const v=N[lg][k];(v.includes("|")?v.split("|"):v.split(" ")).forEach(n=>lookup[lg][n]=k)}}
-function parse(txt){const s=norm(txt),m=lookup[lang];if(m[s])return m[s];const parts=s.split(/\s+/);return m[parts[parts.length-1]]||null}
+function parse(txt){const s=norm(txt),m=lookup[lang];if(m[s])return m[s];const p=s.split(/\s+/);return m[p[p.length-1]]||null}
 
-let lang="es",word="",guessed=new Set(),wrong=0,last="",listening=false,rec=null;
+let lang="es",level=0,word="",cat="",guessed=new Set(),wrong=0,last="",listening=false,rec=null,hinted=false,done=false;
+let S={w:0,l:0,s:0};
+try{const v=JSON.parse(localStorage.getItem("ahorcado-score"));if(v&&typeof v.w==="number")S=v}catch(e){}
 const $=id=>document.getElementById(id);
-const over=()=>wrong>=MAX||won();
 const won=()=>[...word].every(c=>guessed.has(base(c)));
+const over=()=>wrong>=MAX||won();
+const rank=w=>w.length<=6?0:w.length<=8?1:2;
 
+function pool(){
+  const all=[];W[lang].forEach(line=>{const[c,ws]=line.split("|");ws.split(" ").forEach(w=>all.push({w,c}))});
+  const f=all.filter(o=>rank(o.w)===level&&o.w!==last);
+  return f.length>=8?f:all.filter(o=>o.w!==last);
+}
 function newGame(){
-  const list=T[lang].words.split(" ").filter(w=>w!==last);
-  word=list[Math.floor(Math.random()*list.length)];last=word;
-  guessed=new Set();wrong=0;$("heard").textContent=T[lang].hint;render();
+  const p=pool(),o=p[Math.floor(Math.random()*p.length)];
+  word=o.w;cat=o.c;last=word;guessed=new Set();wrong=0;hinted=false;done=false;
+  if(window.speechSynthesis)speechSynthesis.cancel();
+  $("heard").textContent=T[lang].start;render();
 }
 function render(){
-  const t=T[lang];
+  const t=T[lang],lost=wrong>=MAX;
   document.documentElement.lang=lang;$("title").textContent=t.title;
+  $("diff").innerHTML=t.diff.map((d,i)=>`<option value="${i}"${i===level?" selected":""}>${d}</option>`).join("");
   $("mic").textContent=listening?t.micOn:t.mic;$("mic").classList.toggle("on",listening);
-  $("next").textContent=t.next;$("lives").textContent=t.lives(wrong);
+  $("next").textContent=t.next;$("hint").textContent=t.hint;$("hint").disabled=hinted||over();
+  $("hintTxt").textContent=hinted?t.cat+": "+cat:"";
+  $("score").textContent=t.score(S.w,S.l,S.s);$("lives").textContent=t.lives(wrong);
   document.querySelectorAll("svg.g .p").forEach((p,i)=>p.style.display=i<wrong?"":"none");
-  const lost=wrong>=MAX;
   $("word").innerHTML=[...word].map(c=>{const sh=guessed.has(base(c));return `<span class="slot${lost&&!sh?" lost":""}">${sh||lost?c:""}</span>`}).join("");
   const m=$("msg");m.className=won()?"win":lost?"lose":"";m.textContent=won()?t.win:lost?t.lose+" "+word.toUpperCase():"";
   $("kb").innerHTML=[...t.abc].map(l=>{
-    const used=guessed.has(l),hit=word.split("").some(c=>base(c)===l);
-    const cls=used?(hit?"ok":"no"):"";
-    return `<button class="k ${cls}" data-l="${l}" ${used||over()?"disabled":""} aria-label="${l}">${l}</button>`}).join("");
+    const used=guessed.has(l),hit=[...word].some(c=>base(c)===l);
+    return `<button class="k ${used?(hit?"ok":"no"):""}" data-l="${l}" ${used||over()?"disabled":""} aria-label="${l}">${l}</button>`}).join("");
+}
+function finish(){
+  done=true;if(won()){S.w++;S.s++}else{S.l++;S.s=0}
+  try{localStorage.setItem("ahorcado-score",JSON.stringify(S))}catch(e){}
+  if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(word);u.lang=T[lang].rl;u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u)}
 }
 function guess(l){
   if(over())return false;
   if(guessed.has(l)){$("heard").textContent=T[lang].dup(l);return false}
   guessed.add(l);
-  if(!word.split("").some(c=>base(c)===l))wrong++;
+  if(![...word].some(c=>base(c)===l))wrong++;
+  if(over()&&!done)finish();
   render();return true;
 }
 $("kb").addEventListener("click",e=>{const b=e.target.closest(".k");if(b)guess(b.dataset.l)});
 document.addEventListener("keydown",e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1)return;
+  if(e.target.tagName==="SELECT"||e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1)return;
   const l=e.key.toLowerCase();if(T[lang].abc.includes(l))guess(l);
 });
 $("next").onclick=newGame;
-
-function setLang(l){
-  lang=l;$("l-es").setAttribute("aria-pressed",l==="es");$("l-en").setAttribute("aria-pressed",l==="en");
-  if(rec){rec.onend=null;try{rec.stop()}catch(e){}rec=null;if(listening)startRec()}
-  newGame();
-}
-$("l-es").onclick=()=>setLang("es");$("l-en").onclick=()=>setLang("en");
+$("hint").onclick=()=>{if(!over()){hinted=true;render()}};
+$("diff").onchange=e=>{level=+e.target.value;newGame()};
+$("lang").onchange=e=>{
+  lang=e.target.value;
+  if(rec){rec.onend=null;try{rec.stop()}catch(x){}rec=null;if(listening)startRec()}
+  last="";newGame();
+};
 
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function startRec(){
   rec=new SR();rec.lang=T[lang].rl;rec.maxAlternatives=5;rec.interimResults=false;rec.continuous=false;
   rec.onresult=e=>{
+    if(over())return;
     const alts=[...e.results[e.results.length-1]].map(a=>a.transcript);
-    for(const a of alts){const l=parse(a);if(l){$("heard").textContent=T[lang].heard(a.trim(),l);guess(l);return}}
+    for(const a of alts){const l=parse(a);if(l&&T[lang].abc.includes(l)){$("heard").textContent=T[lang].heard(a.trim(),l);guess(l);return}}
     $("heard").textContent=T[lang].no(alts[0].trim());
   };
   rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){listening=false;$("heard").textContent=T[lang].denied;render()}};
